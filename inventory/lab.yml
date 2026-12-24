@@ -1,0 +1,27 @@
+# Single source of truth for the lab. Change this file, then render again.
+name: netlab
+
+images:
+  router: netlab/router:0.1
+  node: netlab/node:0.1
+
+# Each VLAN gets a subnet and one host at every site: 10.<site id>.<vlan id>.0/24
+vlans:
+  - {name: staff, id: 10, host: staff1, isolated: false}
+  - {name: servers, id: 20, host: srv1, isolated: false}
+  - {name: guest, id: 30, host: guest1, isolated: true} # enforced in phase 3
+
+sites:
+  - {name: hq, id: 1}
+  - {name: b1, id: 2}
+  - {name: b2, id: 3}
+
+# Costs are used by OSPF in phase 3. The lower cost wins.
+wan_links:
+  - {a: hq, b: b1, role: primary, cost: 10, subnet: 10.255.0.0/30}
+  - {a: hq, b: b1, role: backup, cost: 100, subnet: 10.255.0.4/30}
+  - {a: hq, b: b2, role: primary, cost: 10, subnet: 10.255.0.8/30}
+  - {a: hq, b: b2, role: backup, cost: 100, subnet: 10.255.0.12/30}
+
+# A stand-in for the internet, on a dummy interface on this site's router.
+internet: {site: hq, address: 203.0.113.1}

@@ -1,0 +1,12 @@
+# Python
+.venv/
+__pycache__/
+.pytest_cache/
+
+# Generated lab files
+build/
+clab-*/
+
+# Secrets, including the OSPF key added in phase 3
+.env
+secrets/

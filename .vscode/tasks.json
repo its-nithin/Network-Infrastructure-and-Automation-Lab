@@ -1,0 +1,60 @@
+{
+  "version": "2.0.0",
+  "tasks": [
+    {
+      "label": "Test: unit tests",
+      "type": "process",
+      "command": "${workspaceFolder}/.venv/Scripts/python.exe",
+      "args": ["-m", "pytest", "-q"],
+      "options": { "cwd": "${workspaceFolder}" },
+      "group": { "kind": "test", "isDefault": true },
+      "problemMatcher": []
+    },
+    {
+      "label": "Test: smoke test (WSL, no Docker)",
+      "type": "process",
+      "command": "wsl.exe",
+      "args": ["-d", "Ubuntu", "--cd", "${workspaceFolder}", "--", "bash", "scripts/lab.sh", "smoke"],
+      "group": "test",
+      "problemMatcher": []
+    },
+    {
+      "label": "Lab: preview generated files",
+      "type": "process",
+      "command": "${workspaceFolder}/.venv/Scripts/python.exe",
+      "args": ["-m", "netlab", "render"],
+      "options": { "cwd": "${workspaceFolder}" },
+      "group": { "kind": "build", "isDefault": true },
+      "problemMatcher": []
+    },
+    {
+      "label": "Lab: open Ubuntu terminal (keep open while the lab runs)",
+      "type": "process",
+      "command": "wsl.exe",
+      "args": ["-d", "Ubuntu", "--cd", "${workspaceFolder}"],
+      "presentation": { "panel": "dedicated", "focus": true },
+      "problemMatcher": []
+    },
+    {
+      "label": "Lab: deploy",
+      "type": "process",
+      "command": "wsl.exe",
+      "args": ["-d", "Ubuntu", "--cd", "${workspaceFolder}", "--", "bash", "scripts/lab.sh", "deploy"],
+      "problemMatcher": []
+    },
+    {
+      "label": "Lab: status",
+      "type": "process",
+      "command": "wsl.exe",
+      "args": ["-d", "Ubuntu", "--cd", "${workspaceFolder}", "--", "bash", "scripts/lab.sh", "status"],
+      "problemMatcher": []
+    },
+    {
+      "label": "Lab: destroy",
+      "type": "process",
+      "command": "wsl.exe",
+      "args": ["-d", "Ubuntu", "--cd", "${workspaceFolder}", "--", "bash", "scripts/lab.sh", "destroy"],
+      "problemMatcher": []
+    }
+  ]
+}
