@@ -30,4 +30,6 @@ ip addr add {{ node.internet }} dev internet0
 ip link set internet0 up
 {% endif %}
 
+# Filter first, then forward: this router never passes unfiltered traffic.
+sh "$(dirname "$0")/firewall.sh"
 sysctl -qw net.ipv4.ip_forward=1

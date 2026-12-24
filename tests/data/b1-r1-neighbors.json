@@ -1,0 +1,36 @@
+{
+  "neighbors": {
+    "10.254.0.1": [
+      {
+        "nbrState": "Full/-",
+        "nbrPriority": 1,
+        "converged": "Full",
+        "role": "DROther",
+        "upTimeInMsec": 492048,
+        "routerDeadIntervalTimerDueMsec": 3956,
+        "upTime": "8m12s",
+        "deadTime": "3.956s",
+        "ifaceAddress": "10.255.0.1",
+        "ifaceName": "eth2:10.255.0.2",
+        "linkStateRetransmissionListCounter": 0,
+        "linkStateRequestListCounter": 0,
+        "databaseSummaryListCounter": 0
+      },
+      {
+        "nbrState": "Full/-",
+        "nbrPriority": 1,
+        "converged": "Full",
+        "role": "DROther",
+        "upTimeInMsec": 355958,
+        "routerDeadIntervalTimerDueMsec": 3956,
+        "upTime": "5m55s",
+        "deadTime": "3.956s",
+        "ifaceAddress": "10.255.0.5",
+        "ifaceName": "eth3:10.255.0.6",
+        "linkStateRetransmissionListCounter": 0,
+        "linkStateRequestListCounter": 0,
+        "databaseSummaryListCounter": 0
+      }
+    ]
+  }
+}

@@ -50,11 +50,32 @@
       "problemMatcher": []
     },
     {
+      "label": "Lab: validate",
+      "type": "process",
+      "command": "wsl.exe",
+      "args": ["-d", "Ubuntu", "--cd", "${workspaceFolder}", "--", "bash", "scripts/lab.sh", "validate"],
+      "problemMatcher": []
+    },
+    {
+      "label": "Lab: break a WAN link and check failover",
+      "type": "process",
+      "command": "wsl.exe",
+      "args": [
+        "-d", "Ubuntu", "--cd", "${workspaceFolder}", "--",
+        "bash", "scripts/lab.sh", "fault", "${input:fault}", "--branch", "${input:branch}"
+      ],
+      "problemMatcher": []
+    },
+    {
       "label": "Lab: destroy",
       "type": "process",
       "command": "wsl.exe",
       "args": ["-d", "Ubuntu", "--cd", "${workspaceFolder}", "--", "bash", "scripts/lab.sh", "destroy"],
       "problemMatcher": []
     }
+  ],
+  "inputs": [
+    { "id": "fault", "type": "pickString", "description": "Kind of fault", "options": ["link-down", "silent-drop"] },
+    { "id": "branch", "type": "pickString", "description": "Branch", "options": ["b1", "b2"] }
   ]
 }

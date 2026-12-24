@@ -3,10 +3,6 @@
 set -euo pipefail
 source "$(dirname "${BASH_SOURCE[0]}")/common.sh"
 
-CLAB_VERSION=0.83.0
-CLAB_SHA256=679bce04e29f9f96784b6415d04675bb57ab52ffac3a63277f6157ee3635b998
-MODULES=(8021q br_netfilter bridge dummy sch_netem xt_conntrack)
-
 if [ "${1:-}" != --as-root ]; then
     [ "$(id -u)" -ne 0 ] || die "run this as your normal user, without sudo"
     [ "$(uname -m)" = x86_64 ] || die "this script only supports x86-64"
@@ -21,25 +17,13 @@ fi
 
 echo "==> Installing packages"
 apt-get update -q
-apt-get install -y -q ca-certificates curl docker.io python3-jinja2 python3-yaml
+apt-get install -y -q ca-certificates curl docker.io iptables python3-jinja2 python3-yaml
 
 echo "==> Loading kernel modules now and at every start"
-printf '%s\n' "${MODULES[@]}" >/etc/modules-load.d/netlab.conf
-modprobe -a "${MODULES[@]}"
+printf '%s\n' "${KERNEL_MODULES[@]}" >/etc/modules-load.d/netlab.conf
+modprobe -a "${KERNEL_MODULES[@]}"
 
-if [ "$(dpkg-query -W -f='${Version}' containerlab 2>/dev/null || true)" = "$CLAB_VERSION" ]; then
-    echo "==> Containerlab $CLAB_VERSION is already installed"
-else
-    echo "==> Installing Containerlab $CLAB_VERSION"
-    work="$(mktemp -d)"
-    trap 'rm -rf "$work"' EXIT
-    chmod 755 "$work"
-    package="containerlab_${CLAB_VERSION}_linux_amd64.deb"
-    curl -fsSL -o "$work/$package" \
-        "https://github.com/srl-labs/containerlab/releases/download/v${CLAB_VERSION}/$package"
-    echo "$CLAB_SHA256  $work/$package" | sha256sum --check --quiet || die "Containerlab download failed its checksum"
-    apt-get install -y -q "$work/$package"
-fi
+install_containerlab
 
 echo "==> Letting $SUDO_USER run the lab without sudo"
 groupadd -rf clab_admins

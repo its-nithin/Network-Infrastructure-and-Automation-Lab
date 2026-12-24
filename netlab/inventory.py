@@ -86,9 +86,7 @@ def parse_inventory(data: object) -> Lab:
         node_image=_text(images["node"], "images.node"),
         vlans=tuple(_vlan(v, f"vlans[{i}]") for i, v in enumerate(_list(top["vlans"], "vlans"))),
         sites=tuple(_site(s, f"sites[{i}]") for i, s in enumerate(_list(top["sites"], "sites"))),
-        wan_links=tuple(
-            _wan_link(w, f"wan_links[{i}]") for i, w in enumerate(_list(top["wan_links"], "wan_links"))
-        ),
+        wan_links=tuple(_wan_link(w, f"wan_links[{i}]") for i, w in enumerate(_list(top["wan_links"], "wan_links"))),
         internet=Internet(
             site=_name(internet["site"], "internet.site"),
             address=_address(internet["address"], "internet.address"),
@@ -207,9 +205,7 @@ def _text(value: object, where: str) -> str:
 
 def _name(value: object, where: str) -> str:
     if not isinstance(value, str) or not NAME.fullmatch(value):
-        raise InventoryError(
-            f"{where} must start with a letter and use at most 12 lowercase letters and digits"
-        )
+        raise InventoryError(f"{where} must start with a letter and use at most 12 lowercase letters and digits")
     return value
 
 
