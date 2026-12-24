@@ -1,0 +1,107 @@
+# Lint, unit tests and a smoke test, then the whole lab on a fresh machine.
+name: CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+  workflow_dispatch:
+
+# Read-only: no job can change the repository.
+permissions:
+  contents: read
+
+# A newer push replaces a run that is still going.
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: true
+
+defaults:
+  run:
+    shell: bash # stops at the first error, also inside pipes
+
+env:
+  PYTHON_VERSION: "3.14"
+
+jobs:
+  lint:
+    runs-on: ubuntu-26.04
+    timeout-minutes: 5
+    steps:
+      # Actions are pinned to a commit, because a tag can be moved to different code.
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
+        with:
+          python-version: ${{ env.PYTHON_VERSION }}
+      - run: python -m pip install -r requirements.txt
+      - name: Python
+        run: |
+          ruff check .
+          ruff format --check .
+      - name: Shell scripts, including the generated ones
+        run: |
+          python -m netlab render
+          shellcheck -x -P SCRIPTDIR scripts/*.sh build/nodes/*/*.sh
+
+  unit:
+    runs-on: ubuntu-26.04
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
+        with:
+          python-version: ${{ env.PYTHON_VERSION }}
+      - run: python -m pip install -r requirements.txt
+      - run: python -m pytest
+
+  smoke:
+    runs-on: ubuntu-26.04
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
+        with:
+          python-version: ${{ env.PYTHON_VERSION }}
+      - run: python -m pip install -r requirements.txt
+      - run: bash scripts/setup-ci.sh smoke
+      - run: bash scripts/lab.sh smoke
+
+  lab:
+    needs: [lint, unit, smoke]
+    runs-on: ubuntu-26.04
+    timeout-minutes: 30
+    env:
+      NETLAB_CONFLICTING_DISTROS: "" # no WSL here
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
+        with:
+          python-version: ${{ env.PYTHON_VERSION }}
+      - run: python -m pip install -r requirements.txt
+      - run: bash scripts/setup-ci.sh lab
+      # sudo starts a new login, which has the group that the last step added. Containerlab needs it.
+      - name: Deploy all 15 nodes
+        run: sudo -u "$(id -un)" env "PATH=$PATH" NETLAB_CONFLICTING_DISTROS= bash scripts/lab.sh deploy
+      - name: Validate
+        run: bash scripts/lab.sh validate --wait 60
+      - name: Fail over each branch, with both kinds of fault
+        run: bash scripts/lab.sh measure --runs 1 | tee -a "$RUNNER_TEMP/failover.txt"
+      - name: Break every control and confirm that the validator notices
+        run: bash scripts/lab.sh break-test
+      - name: Show the failover times on the run's page
+        if: ${{ !cancelled() }}
+        run: grep '^|' "$RUNNER_TEMP/failover.txt" >> "$GITHUB_STEP_SUMMARY" || true
+      - name: Show the state of the nodes
+        if: failure()
+        run: docker ps -a --format 'table {{.Names}}\t{{.Status}}'
+      - name: Destroy
+        if: always()
+        run: sudo -u "$(id -un)" env "PATH=$PATH" NETLAB_CONFLICTING_DISTROS= bash scripts/lab.sh destroy
