@@ -42,8 +42,8 @@ A phase is done when every "done when" line has been run and its output seen. Th
 
 ## Phase 5: portfolio finish
 
-- [ ] GitHub Actions: unit tests, smoke test, linting, then a full lab run
-- [ ] README with a diagram, measured results and known limits
-- [ ] `docs/evidence.md` with real command output
+- [x] GitHub Actions: unit tests, smoke test, linting, then a full lab run
+- [x] README with a diagram, measured results and known limits
+- [x] `docs/evidence.md` with real command output
 
 **Done when:** someone else can clone the repository and get the same results.

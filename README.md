@@ -2,73 +2,97 @@
 
 [![CI](https://github.com/its-nithin/Network-Infrastructure-and-Automation-Lab/actions/workflows/ci.yml/badge.svg)](https://github.com/its-nithin/Network-Infrastructure-and-Automation-Lab/actions/workflows/ci.yml)
 
-A 15-node, three-site enterprise network that is generated from one inventory file and checked by Python. It runs as containers in WSL, using Containerlab and FRRouting.
+A 15-node enterprise network with three sites, generated from [one inventory file](inventory/lab.yml) and tested by Python. It has VLANs, OSPF over primary and backup WAN links, and a firewall that isolates guests. Everything runs in containers, using Containerlab, FRRouting and Linux iptables.
 
-**Status:** phases 1 to 4 of 5 are done. The lab was deployed on 2026-12-24 with all 15 nodes running. OSPF neighbors, primary WAN paths, VLAN routing and guest isolation were checked on the live containers. `netlab validate` now repeats those checks on demand. `netlab fault` breaks a primary WAN link and checks that traffic moves to the backup and returns. In 40 measured runs over both branches, traffic was back within 1.04 seconds of a cut link and 5.03 seconds of a silent drop. See the [failover results](docs/failover-results.md). The validator noticed all 24 deliberate breaks in `lab.sh break-test`. Next is the portfolio finish; see the [roadmap](docs/roadmap.md).
+Every push deploys the whole lab on a fresh machine in GitHub Actions, fails over both branches, and breaks 24 things on purpose to prove that the tests notice.
 
+```mermaid
+flowchart TB
+    subgraph hq["HQ"]
+        net(["Simulated internet<br>203.0.113.1"]) --- hr["hq-r1<br>router and firewall"]
+        hr --- hs["hq-sw1<br>switch"]
+        hs ---|VLAN 10| h1["hq-staff1<br>10.1.10.10"]
+        hs ---|VLAN 20| h2["hq-srv1<br>10.1.20.10"]
+        hs ---|VLAN 30| h3["hq-guest1<br>10.1.30.10"]
+    end
+
+    subgraph b2["Branch 2"]
+        b2r["b2-r1<br>router and firewall"] --- b2s["b2-sw1<br>switch"]
+        b2s ---|VLAN 10| b21["b2-staff1<br>10.3.10.10"]
+        b2s ---|VLAN 20| b22["b2-srv1<br>10.3.20.10"]
+        b2s ---|VLAN 30| b23["b2-guest1<br>10.3.30.10"]
+    end
+
+    subgraph b1["Branch 1"]
+        b1r["b1-r1<br>router and firewall"] --- b1s["b1-sw1<br>switch"]
+        b1s ---|VLAN 10| b11["b1-staff1<br>10.2.10.10"]
+        b1s ---|VLAN 20| b12["b1-srv1<br>10.2.20.10"]
+        b1s ---|VLAN 30| b13["b1-guest1<br>10.2.30.10"]
+    end
+
+    hr ===|"primary, cost 10"| b1r
+    hr -.-|"backup, cost 100"| b1r
+    hr ===|"primary, cost 10"| b2r
+    hr -.-|"backup, cost 100"| b2r
 ```
-                     HQ
-        r1 ── sw1 ── staff1, srv1, guest1
-       //  \\
-      //    \\        each branch has 2 WAN links:
-     //      \\       primary (cost 10), backup (cost 100)
- Branch 1   Branch 2
- r1 ── sw1  r1 ── sw1
- 3 hosts    3 hosts
-```
 
-| | HQ | Branch 1 | Branch 2 |
+## Results
+
+Measured on 2026-12-24 over 40 runs, 10 of each fault on each branch. Times are the median and the slowest run.
+
+| Fault on the primary WAN link | Traffic to HQ is back after | Internet traffic is back after | Limit |
 |---|---|---|---|
-| Staff, VLAN 10 | `10.1.10.0/24` | `10.2.10.0/24` | `10.3.10.0/24` |
-| Servers, VLAN 20 | `10.1.20.0/24` | `10.2.20.0/24` | `10.3.20.0/24` |
-| Guest, VLAN 30 | `10.1.30.0/24` | `10.2.30.0/24` | `10.3.30.0/24` |
+| Link cut | 0.04 s, slowest 0.09 s | 1.03 s, slowest 1.04 s | 5 s |
+| Link up, but drops every packet | 3.87 s, slowest 4.02 s | 4.87 s, slowest 5.03 s | 10 s |
 
-## Where things are
+- **Failover:** all 40 runs stayed within the limit. Moving back to the repaired link never interrupted traffic for more than 0.02 seconds.
+- **Validation:** 18 checks cover nodes, OSPF, routes, addresses, firewall rules, VLANs and who can reach whom.
+- **Testing the tests:** the first validator missed 8 of 24 deliberate breaks, including a firewall rule that let guests use SSH on a server. It now notices all 24.
 
-| Path | What it does |
-|---|---|
-| `inventory/lab.yml` | Describes the whole lab. Start here. |
-| `netlab/` | Checks the inventory and generates the lab files |
-| `netlab/templates/` | Setup script templates for routers, switches and hosts |
-| `images/` | Container images |
-| `scripts/` | WSL setup and lab control |
-| `tests/` | Unit tests and the smoke test |
-| `docs/` | [Design](docs/superpowers/specs/2026-12-24-network-lab-design.md), [roadmap](docs/roadmap.md) and plans |
+See the [failover results](docs/failover-results.md) and the [evidence](docs/evidence.md), which has the real output of every command.
 
-## Develop
+## How it works
 
-In PowerShell, from this folder:
+1. `inventory/lab.yml` describes the sites, VLANs, WAN links and which VLAN is isolated.
+2. `netlab render` checks it and generates the topology, and the network, OSPF and firewall setup of every node.
+3. `netlab validate` works out from the same inventory what a healthy lab looks like, and compares that with the running one.
+4. `netlab fault` breaks a WAN link, times how long traffic is lost, and always repairs the link.
 
-```powershell
-python -m venv .venv
-.venv\Scripts\python -m pip install -r requirements.txt
-.venv\Scripts\python -m pytest
-.venv\Scripts\python -m netlab render
-```
+### Who can reach whom
 
-The last command writes a preview to `build/`. In VS Code, the same steps are under **Terminal > Run Task**.
+| From | To | Result |
+|---|---|---|
+| Staff and servers | Staff and servers at any site, and the internet | Allowed |
+| Staff and servers | Guests | Blocked |
+| Guests | The internet, and pings to their own gateway | Allowed |
+| Guests | Everything else: staff, servers, routers and guests at other sites | Blocked |
 
-Rendering creates a random OSPF key in `secrets/ospf.key` the first time. That file and `build/` hold the key and are ignored by Git, so don't share either.
+### Security choices
 
-The smoke test runs the generated scripts for all 15 nodes in temporary Linux namespaces, including the guest firewall. It needs no Docker or root, only `iptables` in Ubuntu:
+- Firewall rules match the guest interface, not the address, so a guest can't get around them by faking one.
+- Routers load the firewall before they start forwarding.
+- OSPF neighbors need a key, and routers never talk OSPF to a LAN. The key is random, created on first use and never committed.
+- Nodes have no management network and no IPv6, because either could bypass the firewall.
+- The CI workflow has read-only access, and its actions are pinned to exact commits.
 
-```powershell
-wsl -d Ubuntu -- bash scripts/lab.sh smoke
-```
+## Known limits
 
-GitHub Actions runs [the same checks](.github/workflows/ci.yml) on every push to `main` and every pull request: linting, unit tests and the smoke test. If they pass, it deploys all 15 nodes on a fresh machine, validates them, fails over both branches and runs `break-test`. To lint before you push:
+- **It's a container lab on one computer.** The links have no real distance or load, and the OSPF timers are much faster than the defaults. Real networks will be slower.
+- **It survives a broken link, not a broken router.** Each site has one router, and both WAN links end on it.
+- **The internet is simulated.** It's an address on HQ's router that only answers pings. There is no NAT.
+- **The firewall only isolates guests.** Staff and servers can reach each other freely.
+- **OSPF authentication uses MD5**, with one key for every link. That stops accidental or casual neighbors, but it's an old algorithm.
+- **The validator is a snapshot, not monitoring.** Its traffic tests use pings and one TCP port, and it reads only the firewall's `filter` table, not NAT rules.
+- **Two timings are unexplained.** Internet traffic usually returns about a second after traffic to HQ, and one later run took 8 seconds to move back to the primary link, without interrupting traffic.
+- **`setup-wsl.sh` hasn't been run from start to finish.** Docker and Containerlab were already installed on the development PC. CI installs Containerlab with the same code, on a machine that already has Docker.
 
-```powershell
-.venv\Scripts\ruff check .
-.venv\Scripts\ruff format .
-.venv\Scripts\shellcheck -x -P SCRIPTDIR (Get-ChildItem scripts\*.sh)
-```
+## Run it
 
-## Deploy
+You need Windows with WSL 2 and Ubuntu, on an x86-64 PC. The 15 containers use less than 100 MB of memory in total.
 
-> All WSL distros share one network. Run `wsl --shutdown` before switching between this lab and another one that uses Docker or its own firewall rules. The scripts refuse to start while `openstack-lab` is running. Docker Desktop can stay open, but turn off its **Settings > Resources > WSL integration** for Ubuntu, because Containerlab needs Ubuntu's own Docker.
+> All WSL distros share one network. Run `wsl --shutdown` before switching between this lab and another one that uses Docker or its own firewall rules. Docker Desktop can stay open, but turn off its **Settings > Resources > WSL integration** for Ubuntu, because Containerlab needs Ubuntu's own Docker. The scripts refuse to start while a WSL distro named `openstack-lab` is running; set `NETLAB_CONFLICTING_DISTROS` to change the names.
 
-First time only. This installs Docker, Containerlab and a few packages in Ubuntu, and asks for your Ubuntu password:
+First time only, in PowerShell, from this folder. This installs Docker, Containerlab and a few packages in Ubuntu, and asks for your Ubuntu password:
 
 ```powershell
 wsl -d Ubuntu -- bash scripts/setup-wsl.sh
@@ -85,27 +109,61 @@ wsl -d Ubuntu
 
 ```bash
 bash scripts/lab.sh deploy
-bash scripts/lab.sh status
-bash scripts/lab.sh validate
-bash scripts/lab.sh fault link-down --branch b1
-bash scripts/lab.sh fault silent-drop --branch b1
-bash scripts/lab.sh measure
-bash scripts/lab.sh break-test
-bash scripts/lab.sh shell hq-staff1
-bash scripts/lab.sh destroy
+bash scripts/lab.sh validate --wait 30
 ```
 
-`validate` checks every node, OSPF neighbor and route, and tests who can reach whom. It also compares each node's addresses, firewall rules, switch ports and OSPF protection with the inventory, because traffic tests can't see a hole that nobody is using yet. It exits with 0 if everything passes, 1 if any check fails, and 2 if it couldn't check the lab. A test that can't run counts as a failure, so a stopped guest is never mistaken for a blocked one. OSPF needs a few seconds after `deploy`, so use `validate --wait 30` then.
+| Command | What it does |
+|---|---|
+| `deploy` | Build the images and start all 15 nodes |
+| `status` | List the nodes |
+| `validate` | Run all 18 checks. Add `--wait 30` right after a deploy, because OSPF needs a few seconds. |
+| `fault link-down --branch b1` | Cut the primary link of a branch and check failover |
+| `fault silent-drop --branch b1` | Leave the link up but drop every packet, so that only OSPF's 4-second timer can notice |
+| `fault clear` | Remove a fault that was left behind |
+| `measure` | Repeat both faults 10 times on every branch. Takes about 5 minutes. |
+| `break-test` | Break 24 things one at a time and confirm that `validate` notices. Takes about 5 minutes. Add a word to run only some, for example `break-test firewall`. |
+| `shell hq-staff1` | Open a shell on a node |
+| `destroy` | Remove all nodes |
 
-`fault` breaks a branch's primary WAN link while a staff PC pings a server at HQ and the simulated internet:
+`validate` and `fault` exit with 0 if everything passes, 1 if a check fails, and 2 if they couldn't check the lab. A test that can't run never counts as a pass, so a stopped guest isn't mistaken for a blocked one. Faults and breaks are held by the nodes themselves and undone when the command ends, even if it is killed.
 
-- `link-down` cuts the link. Both routers notice at once. Traffic must be back within 5 seconds.
-- `silent-drop` leaves the link up but drops every packet, so only OSPF's 4-second dead timer can notice. Traffic must be back within 10 seconds.
+To try it by hand, open a shell on `hq-staff1`: `ping 10.2.20.10` reaches the Branch 1 server. From `hq-guest1` the same ping fails, while `ping 203.0.113.1` works.
 
-It refuses to start on an unhealthy lab. It uses the same exit codes as `validate`. The routers hold the fault and undo it when the command ends, even if it is killed. If a fault is ever left behind, run `bash scripts/lab.sh fault clear`.
+## Develop
 
-`measure` repeats both faults 10 times on every branch and prints a table of the times. It takes about 5 minutes.
+In PowerShell, from this folder. In VS Code, most of these are also under **Terminal > Run Task**.
 
-`break-test` checks the validator itself: it breaks 24 things one at a time, such as a firewall rule or an OSPF key, and confirms that `validate` notices each one. Every break is undone, even if the test is killed. It takes about 5 minutes. To try only some, add a word from their titles, for example `break-test firewall`.
+```powershell
+python -m venv .venv
+.venv\Scripts\python -m pip install -r requirements.txt
+.venv\Scripts\python -m pytest
+.venv\Scripts\python -m netlab render
+```
 
-From the `hq-staff1` shell, `ping 10.2.20.10` should reach the Branch 1 server. From `hq-guest1`, the same ping should fail while `ping 203.0.113.1` works. To see a router's neighbors, run `vtysh -c 'show ip ospf neighbor'` in its shell.
+The last command writes a preview to `build/`. It also creates the OSPF key in `secrets/ospf.key` the first time. Both folders hold the key and are ignored by Git, so don't share either.
+
+The smoke test runs the generated scripts of all 15 nodes in temporary Linux namespaces, including the firewall. It needs no Docker or root, only `iptables` in Ubuntu:
+
+```powershell
+wsl -d Ubuntu -- bash scripts/lab.sh smoke
+```
+
+To lint before you push:
+
+```powershell
+.venv\Scripts\ruff check .
+.venv\Scripts\ruff format .
+.venv\Scripts\shellcheck -x -P SCRIPTDIR (Get-ChildItem scripts\*.sh)
+```
+
+[GitHub Actions](.github/workflows/ci.yml) runs linting, unit tests and the smoke test on every push to `main` and every pull request. If they pass, it runs the full lab.
+
+| Path | What's in it |
+|---|---|
+| `inventory/lab.yml` | The whole lab. Start here. |
+| `netlab/` | Python: rendering, validation, faults and measurements |
+| `netlab/templates/` | Setup templates for routers, switches and hosts |
+| `images/` | Container images |
+| `scripts/` | Setup and lab control |
+| `tests/` | Unit tests, smoke test and break test |
+| `docs/` | [Design](docs/superpowers/specs/2026-12-24-network-lab-design.md), [roadmap](docs/roadmap.md), [failover results](docs/failover-results.md) and [evidence](docs/evidence.md) |
